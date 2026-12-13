@@ -1,0 +1,38 @@
+# Exclude version control, local runtime data, secrets, firmware sources, and caches from Docker builds
+.git/
+.github/
+.pio/
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+**/.DS_Store
+
+# Never copy secrets or runtime state into images
+.env
+.env.*
+data/
+backup/
+artifacts/
+server/persona_config.json
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Firmware / hardware / docs assets not required by the Python server runtime
+src/
+boards/
+lib/
+assets/
+docs/
+tools/
+server/tests/
+platformio.ini
+partitions_ota_8mb.csv
+flash_usb.sh
+run_wda.sh
+run_vision.sh

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartDeskDisplay · 网页一键刷机</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      background: #0b0f17; color: #f1f5f9;
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; margin: 0; padding: 24px;
+    }
+    .card {
+      max-width: 520px; width: 100%; background: #131926;
+      border: 1px solid #243047; border-radius: 20px; padding: 30px;
+      text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+    }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p { color: #94a3b8; font-size: 14px; line-height: 1.7; }
+    .btn-wrap { margin: 24px 0; }
+    ol { text-align: left; color: #cbd5e1; font-size: 13px; line-height: 1.9; padding-left: 20px; }
+    code { background: #1e293b; padding: 2px 6px; border-radius: 6px; color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>SmartDeskDisplay v0.7.6 网页一键烧录</h1>
+    <p>无需安装 PlatformIO 或任何开发环境，用 Chrome / Edge 将带数据的 Type-C 线插入主板 <code>UART</code> 口即可一键刷入 ESP32-S3 固件。</p>
+    <div class="btn-wrap">
+      <esp-web-install-button manifest="./manifest.json"></esp-web-install-button>
+    </div>
+    <ol>
+      <li>用<strong>带数据的 Type-C 线</strong>连接 ESP32-S3（N16R8 / N8R8 含 PSRAM）的 <code>UART</code> 口到电脑。</li>
+      <li>点击上方按钮选择串口并等待刷写完成（首次烧录建议勾选擦除闪存）。</li>
+      <li>上电后手机扫描屏幕二维码连接 <code>SmartDesk-XXXX</code> 热点，选择 <strong>2.4GHz Wi-Fi</strong> 配网。</li>
+      <li>电脑运行 <code>./start.sh</code> 或 Docker，浏览器打开 <code>http://localhost:8000</code> 输入屏幕 6 位激活码即完成绑定！</li>
+    </ol>
+  </div>
+</body>
+</html>

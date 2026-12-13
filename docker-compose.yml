@@ -1,0 +1,30 @@
+services:
+  smartdesk:
+    build: .
+    container_name: smartdesk-server
+    restart: unless-stopped
+    # 使用 host 网络可直接支持局域网 mDNS / UDP 自动发现；
+    # 若在 macOS / Windows Docker Desktop 运行，可注释 network_mode 并取消下方 ports 注释。
+    # network_mode: host
+    ports:
+      - "8000:8000"
+      - "18000:18000/udp"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=8000
+      - SMARTDESK_DATA_DIR=/app/data
+      - TZ=Asia/Shanghai
+
+  # 可选：全本地离线免费语音识别 (Faster-Whisper OpenAI 兼容接口)
+  # 启动方式: docker compose --profile local-asr up -d
+  # 随后在控制台 ASR 选择「自定义 / 本地 Whisper API」，地址填 http://whisper:8000/v1/audio/transcriptions
+  whisper:
+    image: fedirz/faster-whisper-server:latest-cpu
+    container_name: smartdesk-whisper
+    profiles: ["local-asr"]
+    restart: unless-stopped
+    ports:
+      - "8080:8000"
+    environment:
+      - WHISPER__MODEL=Systran/faster-whisper-small

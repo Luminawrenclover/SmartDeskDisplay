@@ -1,0 +1,53 @@
+# OS & Editor files
+.DS_Store
+**/.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.sublime-*
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Local runtime data & databases
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+server/persona_config.json
+
+# Local backups, temporary artifacts & logs
+backup/
+artifacts/
+tmp/
+*.log
+*.bak
+
+# Python
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# PlatformIO / Firmware build cache
+.pio/
+.pioenvs/
+.piolibdeps/
+.clangd/
+compile_commands.json

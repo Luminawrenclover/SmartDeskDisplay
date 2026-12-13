@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SmartDeskDisplay · 统一控制台</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="toastHost"></div>
+  <audio id="previewAudio" class="hidden"></audio>
+
+  <!-- ==================== 1. 首次启动引导向导 ==================== -->
+  <div id="setupView" class="center-shell hidden">
+    <div class="wizard-card">
+      <div class="brand-row">
+        <div class="brand-logo">S</div>
+        <div>
+          <div class="brand-title">SmartDeskDisplay 首次配置向导</div>
+          <div class="brand-sub">无需手改 .env，3 步完成大模型、语音与桌面屏接入</div>
+        </div>
+      </div>
+
+      <div class="stepper">
+        <div id="wizStepPill1" class="step-pill active">1. 控制台密码</div>
+        <div id="wizStepPill2" class="step-pill">2. 大模型与语音</div>
+        <div id="wizStepPill3" class="step-pill">3. 城市与完成</div>
+      </div>
+
+      <!-- Step 1 -->
+      <div id="wizStep1">
+        <div class="field">
+          <label for="wizPass">设置控制台登录密码 <span class="hint">至少 6 位，用于保护 API Key 与设备控制</span></label>
+          <input type="password" id="wizPass" placeholder="请输入 6 位以上密码" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label for="wizPass2">确认密码</label>
+          <input type="password" id="wizPass2" placeholder="请再次输入密码" autocomplete="new-password">
+        </div>
+        <div class="hint" id="wizServerInfo" style="margin-bottom:16px;"></div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button class="btn primary" onclick="wizardNext(2)">下一步：配置大模型 →</button>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div id="wizStep2" class="hidden">
+        <div class="field">
+          <label>选择对话大模型供应商 <span class="hint">支持所有 OpenAI 兼容接口，也可稍后再配</span></label>
+          <div id="wizLlmCards" class="grid-auto"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="wizLlmBase">接口地址 (Base URL)</label>
+            <input type="text" id="wizLlmBase" placeholder="https://api.deepseek.com/v1">
+          </div>
+          <div class="field">
+            <label for="wizLlmModel">模型名称</label>
+            <input type="text" id="wizLlmModel" placeholder="deepseek-chat">
+          </div>
+        </div>
+        <div class="field">
+          <label for="wizLlmKey">API Key <span class="hint">Ollama 本地模型可留空</span></label>
+          <div class="btn-row">
+            <input type="password" id="wizLlmKey" style="flex:1;" placeholder="sk-...">
+            <button class="btn" id="wizTestLlmBtn" onclick="wizardTestLlm()">🧪 测试连接</button>
+          </div>
+          <div id="wizLlmTestMsg" class="hint"></div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
+
+        <div class="field-row">
+          <div class="field">
+            <label for="wizAsrProvider">语音识别 (ASR)</label>
+            <select id="wizAsrProvider" onchange="onWizAsrChange()"></select>
+          </div>
+          <div class="field">
+            <label for="wizAsrKey">ASR API Key <span class="hint">同厂商可留空自动复用</span></label>
+            <input type="password" id="wizAsrKey" placeholder="留空复用大模型 Key">
+          </div>
+        </div>
+        <div class="field">
+          <label>语音合成 (TTS) <span class="badge ok">默认免费 · 微软 EdgeTTS 免 Key</span></label>
+          <div class="btn-row">
+            <select id="wizTtsVoice" style="flex:1;"></select>
+            <button class="btn" onclick="browserPreviewVoice(document.getElementById('wizTtsVoice').value)">🎧 试听声音</button>
+          </div>
+        </div>
+        <div class="btn-row" style="justify-content:space-between;margin-top:16px;">
+          <button class="btn" onclick="wizardNext(1)">← 上一步</button>
+          <button class="btn primary" onclick="wizardNext(3)">下一步：天气城市 →</button>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div id="wizStep3" class="hidden">
+        <div class="field">
+          <label for="wizCityQuery">桌面天气城市 <span class="hint">服务端自动获取天气并推送给 ESP32，无需改固件代码</span></label>
+          <div class="btn-row">
+            <input type="text" id="wizCityQuery" style="flex:1;" placeholder="输入城市名搜索，如：上海、深圳、杭州" value="北京">
+            <button class="btn" onclick="searchCityFor('wiz')">搜索城市</button>
+          </div>
+          <div id="wizCityResults" class="city-results"></div>
+          <div class="hint" id="wizCitySelected">当前选择：北京 (39.9042, 116.4074)</div>
+        </div>
+
+        <div class="card" style="background:var(--surface-2);margin-top:16px;">
+          <div class="card-title" style="font-size:14px;margin-bottom:6px;">🎉 接下来如何连接你的桌面屏？</div>
+          <div class="card-sub" style="line-height:1.7;">
+            1. 桌面屏首次上电后，手机扫码连接 <strong>SmartDesk-XXXX</strong> 热点，只需选择 2.4G Wi-Fi 并输入密码。<br>
+            2. 设备连上网后会自动通过局域网发现本服务，并在屏幕显示 <strong>6 位数字激活码</strong>。<br>
+            3. 在控制台点击「绑定新设备」输入 6 位码，几秒内即可上线！
+          </div>
+        </div>
+
+        <div class="btn-row" style="justify-content:space-between;margin-top:16px;">
+          <button class="btn" onclick="wizardNext(2)">← 上一步</button>
+          <button class="btn ok" id="wizFinishBtn" onclick="finishWizard()">✅ 完成初始化并进入控制台</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 登录页 ==================== -->
+  <div id="loginView" class="center-shell hidden">
+    <div class="wizard-card login-card">
+      <div class="brand-row">
+        <div class="brand-logo">S</div>
+        <div>
+          <div class="brand-title">SmartDeskDisplay</div>
+          <div class="brand-sub">登录统一控制台</div>
+        </div>
+      </div>
+      <div class="field">
+        <label for="loginPass">管理员密码</label>
+        <input type="password" id="loginPass" placeholder="请输入控制台密码" onkeydown="if(event.key==='Enter') doLogin()">
+      </div>
+      <button class="btn primary" style="width:100%;height:44px;" onclick="doLogin()">登录控制台</button>
+    </div>
+  </div>
+
+  <!-- ==================== 3. 主控制台 ==================== -->
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand-row">
+        <div class="brand-logo">S</div>
+        <div>
+          <div class="brand-title" style="font-size:16px;">SmartDesk</div>
+          <div class="brand-sub" id="sideVersion">v0.7.6</div>
+        </div>
+      </div>
+
+      <button type="button" class="btn console-menu" id="consoleMenu" aria-expanded="false" aria-controls="consoleNav">菜单</button>
+      <div class="sidebar-content" id="consoleNav">
+        <nav aria-label="控制台">
+          <button type="button" class="nav-btn active" data-tab="devices" aria-current="page" onclick="switchTab('devices')">设备</button>
+          <button type="button" class="nav-btn" data-tab="persona" onclick="switchTab('persona')">角色与音色</button>
+          <button type="button" class="nav-btn" data-tab="schedules" onclick="switchTab('schedules')">日程与排班</button>
+          <button type="button" class="nav-btn" data-tab="models" onclick="switchTab('models')">模型与引擎</button>
+          <button type="button" class="nav-btn" data-tab="plugins" onclick="switchTab('plugins')">插件与系统</button>
+        </nav>
+        <div class="sidebar-foot">
+          <div id="sideServerUrl"></div>
+          <button type="button" class="btn sm" onclick="doLogout()">退出登录</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <section id="tab-devices" aria-labelledby="devicePageTitle">
+        <header class="page-head device-page-head">
+          <div>
+            <h1 id="devicePageTitle">设备总览</h1>
+            <p id="deviceCount" aria-live="polite">正在读取设备…</p>
+          </div>
+          <button type="button" class="btn primary" id="bindDeviceBtn">＋ 绑定设备</button>
+        </header>
+
+        <div class="device-grid">
+          <section class="card device-panel" aria-labelledby="deviceListTitle">
+            <div class="card-head">
+              <h2 class="card-title" id="deviceListTitle">我的设备</h2>
+              <button type="button" class="btn sm quiet" id="refreshDevicesBtn">刷新</button>
+            </div>
+            <p class="device-notice hidden" id="deviceListNotice" role="status"></p>
+            <ul id="deviceList" class="device-list" aria-label="已绑定设备"></ul>
+            <div id="deviceEmpty" class="device-empty hidden">
+              <strong>连接第一台桌面屏</strong>
+              <p>扫描机身屏幕上的 Wi-Fi 二维码，连接 2.4 GHz Wi-Fi，再输入桌面屏显示的 6 位激活码。</p>
+              <button type="button" class="btn primary" id="bindFirstDeviceBtn">输入激活码</button>
+            </div>
+          </section>
+
+          <section class="card device-panel device-controls hidden" id="deviceControls" aria-label="设备控制"></section>
+
+          <details class="card device-panel device-tile">
+            <summary>
+              <span class="device-tile-icon weather-icon" aria-hidden="true">☀</span>
+              <span><strong>桌面天气</strong><small id="weatherSummary">正在读取当前天气…</small></span>
+              <span class="device-tile-action">天气设置</span>
+            </summary>
+            <div class="device-tile-content">
+              <p class="card-sub">天气城市应用到所有桌面屏。</p>
+              <form class="device-inline-form" id="deviceWeatherForm">
+                <input type="text" id="mainCityQuery" aria-label="天气城市" placeholder="输入城市名称">
+                <button type="submit" class="btn">搜索</button>
+              </form>
+              <div id="mainCityResults" class="city-results" aria-live="polite"></div>
+              <button type="button" class="btn sm" onclick="refreshWeatherNow()">刷新并推送天气</button>
+            </div>
+          </details>
+
+          <details class="card device-panel device-tile">
+            <summary>
+              <span class="device-tile-icon" aria-hidden="true">⬡</span>
+              <span><strong>固件管理</strong><small>上传固件、按板型推送升级</small></span>
+              <span class="device-tile-action">管理</span>
+            </summary>
+            <div class="device-tile-content">
+              <button type="button" class="btn" id="openFirmwarePushBtn">选择推送设备</button>
+              <form id="firmwareUploadForm">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="fwVersion">版本号</label>
+                    <input type="text" id="fwVersion" placeholder="例如 0.7.7" required>
+                  </div>
+                  <div class="field">
+                    <label for="fwBoard">板型标识</label>
+                    <input type="text" id="fwBoard" value="esp32-s3-devkitc-1" required>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="fwFile">固件文件 (.bin)</label>
+                  <input type="file" id="fwFile" accept=".bin" required>
+                </div>
+                <div class="field">
+                  <label for="fwNotes">更新说明（可选）</label>
+                  <input type="text" id="fwNotes">
+                </div>
+                <button type="submit" class="btn" id="uploadFirmwareBtn">上传固件包</button>
+              </form>
+              <div id="firmwareList" aria-live="polite"></div>
+            </div>
+          </details>
+        </div>
+
+        <dialog id="bindDeviceDialog" class="console-dialog" aria-labelledby="bindDialogTitle">
+          <form id="bindDeviceForm" novalidate>
+            <h2 id="bindDialogTitle">绑定桌面屏</h2>
+            <p class="card-sub dialog-description">让桌面屏连接 Wi-Fi，再输入屏幕上显示的 6 位激活码。</p>
+            <div id="pendingActBox" class="hidden"></div>
+            <div class="field">
+              <label for="actCodeInput">激活码</label>
+              <input type="text" id="actCodeInput" class="code-input" maxlength="6" placeholder="000000" inputmode="numeric" autocomplete="off" aria-describedby="activationError">
+              <p class="dialog-error" id="activationError" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="actNameInput">设备昵称（可选）</label>
+              <input type="text" id="actNameInput" placeholder="例如：书桌屏">
+            </div>
+            <div class="btn-row dialog-actions">
+              <button type="button" class="btn" id="cancelBindBtn">取消</button>
+              <button type="submit" class="btn primary" id="activateDeviceBtn">绑定设备</button>
+            </div>
+          </form>
+        </dialog>
+
+        <dialog id="firmwarePushDialog" class="console-dialog" aria-labelledby="firmwarePushTitle">
+          <form id="firmwarePushForm">
+            <h2 id="firmwarePushTitle">推送固件</h2>
+            <p class="card-sub dialog-description">桌面屏执行升级时会重启。</p>
+            <div class="field">
+              <label for="firmwareRelease">固件版本与板型</label>
+              <select id="firmwareRelease" required></select>
+            </div>
+            <div class="field">
+              <label for="firmwareTarget">推送目标</label>
+              <select id="firmwareTarget" required></select>
+              <p class="hint" id="firmwareTargetHint"></p>
+            </div>
+            <p class="dialog-error" id="firmwarePushError" role="alert"></p>
+            <div class="btn-row dialog-actions">
+              <button type="button" class="btn" id="cancelFirmwarePushBtn">取消</button>
+              <button type="submit" class="btn primary" id="confirmFirmwarePushBtn">确认推送</button>
+            </div>
+          </form>
+        </dialog>
+      </section>
+
+      <!-- TAB 2: 角色与音色 -->
+      <section id="tab-persona" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>角色与音色</h1>
+          </div>
+          <div class="btn-row">
+            <button class="btn" onclick="toggleCustomPersonaModal(true)">➕ 新建自定义角色</button>
+            <button class="btn" onclick="exportPersonasJson()">📤 导出角色</button>
+            <label class="btn" style="margin:0;">📥 导入角色<input type="file" accept=".json" class="hidden" onchange="importPersonaJson(this)"></label>
+          </div>
+        </div>
+
+        <div class="card persona-editor">
+          <section class="persona-choices" aria-labelledby="personaChoiceTitle">
+            <div class="card-head">
+              <h2 class="card-title" id="personaChoiceTitle">角色</h2>
+            </div>
+            <div id="personaGrid" class="grid-auto"></div>
+            <div id="personaExampleBox" class="persona-example hint"></div>
+          </section>
+          <section class="persona-voice" aria-labelledby="personaVoiceTitle">
+            <div class="card-head">
+              <h2 class="card-title" id="personaVoiceTitle">音色</h2>
+              <span class="badge primary" id="personaCurrentBadge">--</span>
+            </div>
+            <div class="field">
+              <label for="voiceSelect">语音音色</label>
+              <select id="voiceSelect" onchange="onVoiceSelectChange()"></select>
+            </div>
+            <div class="field-row" id="tuningSliders">
+              <div class="field">
+                <label for="rateSlider">语速调节 <span id="rateLabel">+0%</span></label>
+                <input type="range" id="rateSlider" min="-30" max="40" value="0" oninput="updateTuningLabels()">
+              </div>
+              <div class="field">
+                <label for="pitchSlider">音调调节 <span id="pitchLabel">+0Hz</span></label>
+                <input type="range" id="pitchSlider" min="-12" max="12" value="0" oninput="updateTuningLabels()">
+              </div>
+            </div>
+            <div class="field">
+              <label for="previewTextInput">试听台词（可选）</label>
+              <input type="text" id="previewTextInput" placeholder="留空使用角色默认台词">
+            </div>
+            <details class="device-control-details persona-settings">
+              <summary>称呼与角色设定</summary>
+              <div class="field">
+                <label for="userTitleInput">对你的称呼</label>
+                <input type="text" id="userTitleInput" placeholder="例如：老板、阿明">
+              </div>
+              <div class="field">
+                <label for="customPromptInput">补充角色设定（可选）</label>
+                <textarea id="customPromptInput" placeholder="例如：像老朋友一样聊天"></textarea>
+              </div>
+            </details>
+            <div class="btn-row">
+              <button class="btn" onclick="previewPersonaInBrowser()">浏览器试听</button>
+              <button class="btn" onclick="previewPersonaOnDevice()">桌面屏试听</button>
+              <button class="btn primary" onclick="savePersona()">应用角色与音色</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- 唤醒词自定义 -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">语音唤醒词</div>
+              <div class="card-sub">说出列表中任意词语即可唤醒桌面屏，修改后实时热生效</div>
+            </div>
+          </div>
+          <div id="wakeChipList" class="chip-list"></div>
+          <div class="btn-row">
+            <input type="text" id="wakeNewInput" style="max-width:260px;" placeholder="添加唤醒词，如：小白、贾维斯" onkeydown="if(event.key==='Enter') addWakeWord()">
+            <button class="btn" onclick="addWakeWord()">添加</button>
+            <button class="btn primary" onclick="saveWakeWords()">保存唤醒词</button>
+          </div>
+        </div>
+
+        <!-- 新建自定义角色卡片 -->
+        <div id="customPersonaPanel" class="card hidden">
+          <div class="card-head">
+            <div class="card-title">✨ 创建自定义角色</div>
+            <button class="btn sm" onclick="toggleCustomPersonaModal(false)">关闭</button>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="cpName">角色名称</label>
+              <input type="text" id="cpName" placeholder="例如：赛博猫娘 / 严谨架构师">
+            </div>
+            <div class="field">
+              <label for="cpBadge">标签</label>
+              <input type="text" id="cpBadge" value="原创">
+            </div>
+          </div>
+          <div class="field">
+            <label for="cpSummary">一句话简介</label>
+            <input type="text" id="cpSummary" placeholder="简短描述性格特点">
+          </div>
+          <div class="field">
+            <label for="cpPrompt">系统人设提示词 (System Prompt)</label>
+            <textarea id="cpPrompt" placeholder="描述角色背景、说话风格、语气习惯..."></textarea>
+          </div>
+          <div class="field">
+            <label for="cpPreview">试听示例台词</label>
+            <input type="text" id="cpPreview" placeholder="角色开口打招呼的一句话">
+          </div>
+          <button class="btn primary" onclick="saveCustomPersona()">保存新角色</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: 日程与排班 -->
+      <section id="tab-schedules" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>日程与排班</h1>
+          </div>
+          <button type="button" class="btn primary" id="openScheduleImport" aria-expanded="false" aria-controls="scheduleImportPanel">导入排班</button>
+        </div>
+
+        <div class="schedule-workspace">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">当前日程</h2>
+              <span class="badge" id="scheduleCountBadge">0 条</span>
+            </div>
+            <div class="btn-row" style="margin-bottom:14px;">
+              <input type="text" id="newScheduleInput" style="flex:1;" placeholder="如：明天 白班 / 12/08 09:00 评审 / 每天 健身" onkeydown="if(event.key==='Enter') addSchedule()">
+              <button class="btn primary" onclick="addSchedule()">添加</button>
+            </div>
+            <div id="scheduleList"></div>
+            <details class="device-control-details" id="scheduleTools">
+              <summary>日程管理</summary>
+              <button type="button" class="btn danger sm" onclick="clearAllSchedules()">清空全部日程</button>
+            </details>
+          </div>
+
+          <section class="card hidden" id="scheduleImportPanel" aria-labelledby="scheduleImportTitle">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" id="scheduleImportTitle">导入排班</h2>
+                <div class="card-sub" id="scheduleParserModelHint">调用大模型深度理解排班表结构，支持预览校对后再导入</div>
+              </div>
+              <button type="button" class="btn sm" id="closeScheduleImport">关闭</button>
+            </div>
+            <div class="btn-row" style="margin-bottom:12px;">
+              <button type="button" class="btn primary sm" id="parseModeImgBtn" onclick="setScheduleParseMode('image')">📷 排班表图片</button>
+              <button type="button" class="btn sm" id="parseModeTextBtn" onclick="setScheduleParseMode('text')">📊 Excel / 粘贴文本</button>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="ocrTemplate">解析场景</label>
+                <select id="ocrTemplate"></select>
+              </div>
+              <div class="field">
+                <label for="ocrNameFilter">姓名 / 关键词筛选（大表格强烈建议填写）</label>
+                <input type="text" id="ocrNameFilter" placeholder="如：张明（填姓名可触发网格精准切片防串列）">
+              </div>
+            </div>
+            <div id="parseImageBox">
+              <div class="field">
+                <label for="ocrFileInput">上传或 Ctrl+V 粘贴排班表截图（自动网格精准切片，无损保真）</label>
+                <input type="file" id="ocrFileInput" accept="image/*" onchange="onScheduleFileSelected(this)">
+                <div id="ocrImagePreview" class="hidden" style="margin-top:8px;"></div>
+              </div>
+              <div class="field" style="margin-bottom:10px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" id="ocrDeepRefine" checked style="width:auto;">
+                  <span>🧠 两阶段高精度模式（大表格自动按行列切片放大 + 主力大模型逐格核对日期）</span>
+                </label>
+              </div>
+            </div>
+            <div id="parseTextBox" class="hidden">
+              <div class="field">
+                <label for="ocrSheetFileInput">直接导入 Excel / CSV 排班表文件（.xlsx / .csv，100% 零识字误差）</label>
+                <input type="file" id="ocrSheetFileInput" accept=".xlsx,.csv,.tsv,.txt">
+              </div>
+              <div class="field">
+                <label for="ocrRawTextInput">或粘贴微信排班通知 / Excel 复制表格</label>
+                <textarea id="ocrRawTextInput" rows="4" placeholder="支持直接上传上方 .xlsx/.csv 文件，或在此粘贴文字/表格，由主力大模型直接解析..."></textarea>
+              </div>
+            </div>
+            <div class="field">
+              <label for="ocrExtraInstruction">补充解析要求（可选）</label>
+              <input type="text" id="ocrExtraInstruction" placeholder="如：这是 12 月排班 / 跳过休息日 / 把 A 班写成早班 08:00-16:00">
+            </div>
+            <button class="btn primary" id="ocrRunBtn" onclick="runScheduleOcr()">✨ 大模型开始解析</button>
+            <div id="ocrResultBox" style="margin-top:14px;"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- TAB 4: 模型与引擎 -->
+      <section id="tab-models" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>大模型与语音引擎配置</h1>
+            <p>所有 API Key 与模型参数支持在线测试连通性，保存后毫秒级热生效，无需重启服务</p>
+          </div>
+          <button class="btn primary" onclick="saveModelSettings()">💾 保存全部引擎配置</button>
+        </div>
+
+        <!-- LLM -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">💬 对话大模型 (LLM)</div>
+              <div class="card-sub">支持 DeepSeek / 智谱 / 通义千问 / 硅基流动 / 豆包 / OpenAI / Ollama 等任意 OpenAI 兼容协议</div>
+            </div>
+            <button class="btn sm" onclick="testEngine('llm')">🧪 测试连通性</button>
+          </div>
+          <div id="llmPresetCards" class="grid-auto" style="margin-bottom:14px;"></div>
+          <div class="field-row">
+            <div class="field">
+              <label for="llmBaseUrl">Base URL</label>
+              <input type="text" id="llmBaseUrl" placeholder="https://api.deepseek.com/v1">
+            </div>
+            <div class="field">
+              <label for="llmModel">模型名称 <span class="hint" id="llmModelHint"></span></label>
+              <input type="text" id="llmModel" placeholder="deepseek-chat">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="llmApiKey">API Key <span class="badge" id="llmKeyStatus">未配置</span></label>
+              <input type="password" id="llmApiKey" placeholder="留空保持当前 Key 不变">
+            </div>
+            <div class="field">
+              <label for="llmDisableThinking">低延迟语音模式</label>
+              <select id="llmDisableThinking">
+                <option value="true">关闭深度思考（推荐，语音首字更快）</option>
+                <option value="false">允许模型思考</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- VLM -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">👁 视觉与 OCR 模型 (VLM)</div>
+              <div class="card-sub">用于排班/课表图片 OCR 解析（以及可选的 iPhone 视觉插件）</div>
+            </div>
+            <button class="btn sm" onclick="testEngine('vlm')">🧪 测试视觉模型</button>
+          </div>
+          <div class="field">
+            <label style="justify-content:flex-start;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="vlmUseLlm" onchange="toggleVlmCreds()"> 复用上方 LLM 的接口地址与 API Key
+            </label>
+          </div>
+          <div id="vlmCustomCreds" class="field-row hidden">
+            <div class="field">
+              <label for="vlmBaseUrl">VLM Base URL</label>
+              <input type="text" id="vlmBaseUrl" placeholder="https://open.bigmodel.cn/api/paas/v4">
+            </div>
+            <div class="field">
+              <label for="vlmApiKey">VLM API Key <span class="badge" id="vlmKeyStatus">未配置</span></label>
+              <input type="password" id="vlmApiKey" placeholder="留空保持不变">
+            </div>
+          </div>
+          <div class="field">
+            <label for="vlmModel">视觉模型名</label>
+            <input type="text" id="vlmModel" placeholder="例如：deepseek-flash / glm-4v-flash / qwen-vl-plus / gpt-4o-mini">
+          </div>
+        </div>
+
+        <!-- ASR & TTS -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">🎙 语音识别 (ASR)</div>
+                <div class="card-sub">支持硅基流动 SenseVoice、DeepSeek、智谱、Whisper 及本地离线容器</div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="asrProvider">ASR 供应商</label>
+              <select id="asrProvider" onchange="onAsrProviderChange()"></select>
+            </div>
+            <div class="field">
+              <label for="asrBaseUrl">ASR 接口 URL</label>
+              <input type="text" id="asrBaseUrl">
+            </div>
+            <div class="field">
+              <label for="asrModel">ASR 模型名（DeepSeek 留空）</label>
+              <input type="text" id="asrModel">
+            </div>
+            <div class="field">
+              <label for="asrApiKey">ASR API Key <span class="badge" id="asrKeyStatus">未配置</span></label>
+              <input type="password" id="asrApiKey" placeholder="留空保留当前 Key 或自动复用同厂商 LLM Key">
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">🔊 语音合成引擎 (TTS)</div>
+                <div class="card-sub">默认免费 EdgeTTS；也可接 DeepSeek 或 OpenAI/Kokoro/CosyVoice 兼容接口</div>
+              </div>
+              <button class="btn sm" onclick="testEngine('tts')">🧪 测试合成</button>
+            </div>
+            <div class="field">
+              <label for="ttsProvider">TTS 引擎</label>
+              <select id="ttsProvider" onchange="onTtsProviderChange()"></select>
+            </div>
+            <div id="ttsExtraBox" class="hidden">
+              <div class="field">
+                <label for="ttsBaseUrl">TTS 接口 URL</label>
+                <input type="text" id="ttsBaseUrl" placeholder="https://api.openai.com/v1/audio/speech">
+              </div>
+              <div class="field">
+                <label for="ttsModel">TTS 模型名</label>
+                <input type="text" id="ttsModel" placeholder="tts-1">
+              </div>
+              <div class="field">
+                <label for="ttsApiKey">TTS API Key <span class="badge" id="ttsKeyStatus">未配置</span></label>
+                <input type="password" id="ttsApiKey" placeholder="DeepSeek 音色可留空复用 LLM Key">
+              </div>
+            </div>
+            <div class="hint" id="ttsHintText">微软 EdgeTTS 开箱免费，无需任何 Key，可在「角色与音色」中挑选 18 种音色。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: 插件与系统 -->
+      <section id="tab-plugins" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>扩展插件与系统安全</h1>
+            <p>核心桌面屏与语音助手全平台通用；macOS 专属插件按需启用，互不干扰</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">🖥 PC 性能监控推送</div>
+                <div class="card-sub">通过 psutil 向 ESP32 监控副屏实时推送 CPU / 内存 / 网速</div>
+              </div>
+              <span class="badge ok" id="pcPluginBadge">已启用</span>
+            </div>
+            <div class="field">
+              <label style="justify-content:flex-start;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="pcMonitorToggle" onchange="savePluginSettings()"> 启用电脑性能监控推送
+              </label>
+            </div>
+            <div id="pcTelemetryLive" class="telemetry-strip"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">📱 iPhone BLE + 视觉操控插件</div>
+                <div class="card-sub">可选 macOS 扩展（iPhone 镜像 / USB 投屏 / WDA），非 Mac 环境自动禁用</div>
+              </div>
+              <span class="badge" id="iphonePluginBadge">检测中</span>
+            </div>
+            <div class="field">
+              <label style="justify-content:flex-start;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="iphonePluginToggle" onchange="savePluginSettings()"> 启用 iPhone 视觉操控插件
+              </label>
+            </div>
+            <div class="field">
+              <label for="visionUrlInput">视觉插件地址</label>
+              <div class="btn-row">
+                <input type="text" id="visionUrlInput" style="flex:1;" value="http://127.0.0.1:8002">
+                <button class="btn sm" onclick="savePluginSettings()">保存</button>
+                <a id="openVisionLink" class="btn sm hidden" href="http://127.0.0.1:8002" target="_blank">打开视觉面板 ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">🔐 修改控制台密码</div>
+            </div>
+            <div class="field">
+              <label for="oldPwInput">当前密码</label>
+              <input type="password" id="oldPwInput">
+            </div>
+            <div class="field">
+              <label for="newPwInput">新密码（至少 6 位）</label>
+              <input type="password" id="newPwInput">
+            </div>
+            <button class="btn primary" onclick="changePassword()">更新密码</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">🔧 高级与旧版固件兼容</div>
+                <div class="card-sub">如需平滑兼容 v0.4.3 旧固件或 iOS 快捷指令，可在此设置共享令牌</div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="legacyTokenInput">兼容网关令牌 (GATEWAY_TOKEN) <span class="badge" id="legacyTokenBadge">未启用</span></label>
+              <div class="btn-row">
+                <input type="text" id="legacyTokenInput" style="flex:1;" placeholder="留空表示不修改，至少 16 位">
+                <button class="btn" onclick="saveLegacyToken()">保存令牌</button>
+              </div>
+            </div>
+            <div class="field">
+              <label style="justify-content:flex-start;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="logTranscriptsToggle" onchange="saveLogTranscripts()"> 在服务端日志中输出语音转写原文（调试用，默认隐私脱敏）
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
